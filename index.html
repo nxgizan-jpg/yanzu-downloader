@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#d9dde2"><title>ByannZ Downloader</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="gate" class="gate">
+  <div class="gate-card">
+    <div class="gate-art"><img src="media/loading-cover.svg" alt="Cover loading" id="gateImage"><span class="art-tag">BYANNZ • MEDIA TOOL</span></div>
+    <div class="gate-content">
+      <div class="eyebrow">AKSES KOMUNITAS</div>
+      <h1>Unlock your<br><span>download space.</span></h1>
+      <p>Ikuti saluran official untuk membuka tampilan aplikasi. Akses ini memakai konfirmasi manual; website tidak dapat memastikan status follow secara otomatis.</p>
+      <a class="primary-btn" href="https://whatsapp.com/channel/0029VbAX53w4NVigH0UJZt0q" target="_blank" rel="noopener">＋ Follow Saluran WhatsApp</a>
+      <label class="confirm"><input type="checkbox" id="followConfirm"> Saya sudah mengikuti saluran official</label>
+      <button class="dark-btn" id="unlockBtn" disabled>Buka Aplikasi <span>↗</span></button>
+      <small>Powered By <b>ByannZ</b></small>
+    </div>
+  </div>
+</div>
+<div class="app-shell hidden" id="app">
+  <header class="topbar">
+    <div class="brand-mark">B<span>.</span></div><div><b>ByannZ <span class="muted">Downloader</span></b><small>Simple media toolkit</small></div>
+    <div class="status-pill"><i></i> READY</div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="hero-copy"><span class="eyebrow">MEDIA TOOLKIT / 01</span><h1>Save what<br>you <span>love.</span></h1><p>Tempel tautan video untuk memproses media yang kamu punya izin untuk mengunduhnya.</p></div>
+      <img src="media/hero-cover.svg" alt="Ilustrasi cover" class="hero-img">
+    </section>
+    <section class="panel downloader">
+      <div class="section-heading"><div><span class="eyebrow">DOWNLOAD CENTER</span><h2>Mulai dari tautan</h2></div><span class="step">01 / 03</span></div>
+      <div class="platforms" id="platforms">
+        <button class="platform active" data-platform="tiktok"><span class="platform-icon">♪</span><span>TikTok</span></button>
+        <button class="platform" data-platform="instagram"><span class="platform-icon">◎</span><span>Instagram</span></button>
+        <button class="platform" data-platform="youtube"><span class="platform-icon">▶</span><span>YouTube</span></button>
+      </div>
+      <form id="downloadForm">
+        <label class="field-label" for="urlInput">URL VIDEO</label>
+        <div class="url-field"><span>↗</span><input id="urlInput" type="url" placeholder="Tempel link video di sini..." required><button type="button" id="pasteBtn" title="Tempel dari clipboard">Tempel</button></div>
+        <div class="format-row"><label class="field-label">FORMAT</label><div class="segmented"><button type="button" class="format active" data-format="mp4">Video MP4</button><button type="button" class="format" data-format="mp3">Audio MP3</button></div></div>
+        <button class="primary-btn process-btn" type="submit" id="processBtn">Proses tautan <span>→</span></button>
+      </form>
+      <div id="result" class="result hidden"></div>
+      <p class="notice"><span>ⓘ</span> Hasil bergantung pada dukungan API dan aturan platform. Jangan mengunduh atau membagikan konten tanpa izin pemiliknya.</p>
+    </section>
+    <section class="panel recent">
+      <div class="section-heading"><div><span class="eyebrow">LOCAL ACTIVITY</span><h2>Riwayat terbaru</h2></div><button class="text-btn" id="clearHistory">Hapus semua</button></div>
+      <div id="historyList" class="history-empty"><span class="empty-icon">↻</span><b>Belum ada aktivitas</b><small>Link yang diproses akan tampil di sini pada perangkat ini.</small></div>
+    </section>
+    <section class="panel account-panel hidden" id="accountPanel"><span class="eyebrow">YOUR SPACE</span><h2>Account & pengaturan</h2><p>Pengaturan tersimpan lokal di browser perangkat ini.</p><div class="account-row"><span>Mode aplikasi</span><b>Guest / Lokal</b></div><div class="account-row"><span>Riwayat</span><b>Perangkat ini</b></div><button class="outline-btn" id="reopenGate">Lihat layar akses</button></section>
+    <section class="panel credits-panel hidden" id="creditsPanel"><span class="eyebrow">MADE WITH CARE</span><h2>Credits</h2><div class="credit-owner"><div class="brand-mark big">B<span>.</span></div><div><b>Developer: ByannZ</b><small>Media Toolkit • Silver / Black Edition</small></div></div><a class="credit-link" href="https://whatsapp.com/channel/0029VbAX53w4NVigH0UJZt0q" target="_blank" rel="noopener">Saluran Official <span>↗</span></a><a class="credit-link" href="https://www.instagram.com/yanzftl?fqnt=MXl6d25uOWw5eG9s" target="_blank" rel="noopener">Instagram Owner <span>↗</span></a><small class="powered">Powered By <b>ByannZ</b></small></section>
+  </main>
+  <nav class="bottom-nav">
+    <button class="nav-item selected" data-tab="features"><span class="nav-dot">⌘</span><small>Fitur</small></button>
+    <button class="nav-item" data-tab="account"><span class="nav-dot">◉</span><small>Account</small></button>
+    <button class="nav-item" data-tab="credits"><span class="nav-dot">✦</span><small>Credits</small></button>
+  </nav>
+</div>
+<script src="settings.js"></script><script src="app.js"></script>
+</body></html>
