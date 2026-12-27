@@ -1,6 +1,3 @@
 module.exports = (req, res) => {
-  res.status(200).json({
-    ok: true,
-    service: 'ByannZ Downloader API'
-  });
+  res.status(200).json({ ok: true, service: 'ByannZ Downloader API' });
 };
