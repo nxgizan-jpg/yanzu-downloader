@@ -1,25 +1,244 @@
-module.exports = async (req, res) => {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Gunakan metode POST.' });
-  const { platform, format, url } = req.body || {};
-  if (!['youtube', 'tiktok', 'instagram'].includes(platform)) return res.status(400).json({ error: 'Platform tidak didukung.' });
-  if (!['mp4', 'mp3'].includes(format)) return res.status(400).json({ error: 'Format tidak didukung.' });
-  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'URL tidak valid.' });
-  const hostEnv = { youtube: 'YOUTUBE_API_HOST', tiktok: 'TIKTOK_API_HOST', instagram: 'INSTAGRAM_API_HOST' }[platform];
-  const endpointEnv = { youtube: 'YOUTUBE_ENDPOINT', tiktok: 'TIKTOK_ENDPOINT', instagram: 'INSTAGRAM_ENDPOINT' }[platform];
-  const endpoint = process.env[endpointEnv];
-  if (!process.env.RAPIDAPI_KEY) return res.status(503).json({ error: 'Environment variable RAPIDAPI_KEY belum diatur di Vercel.' });
-  if (!endpoint) return res.status(501).json({ error: `Endpoint REST belum diatur. Isi ${endpointEnv} di Vercel berdasarkan dokumentasi API provider.` });
-  try {
-    const apiUrl = new URL(endpoint);
-    apiUrl.searchParams.set('url', url);
-    if (format === 'mp3') apiUrl.searchParams.set('format', 'mp3');
-    const response = await fetch(apiUrl, { headers: { 'x-rapidapi-host': process.env[hostEnv] || '', 'x-rapidapi-key': process.env.RAPIDAPI_KEY } });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) return res.status(502).json({ error: body.message || `Provider API merespons HTTP ${response.status}.` });
-    const downloadUrl = body.downloadUrl || body.download_url || body.url || body.data?.downloadUrl || body.data?.download_url || body.data?.url;
-    if (!downloadUrl) return res.status(502).json({ error: 'Respons API belum cocok dengan parser contoh. Sesuaikan api/download.js dengan dokumentasi provider.' });
-    return res.status(200).json({ message: 'Tautan siap diproses.', downloadUrl });
-  } catch (e) {
-    return res.status(502).json({ error: 'Gagal menghubungi provider API. Periksa endpoint REST dan konfigurasi host.' });
+
+export default async function handler(req, res) {
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+
+  if (req.method !== "GET" && req.method !== "POST") {
+    res.setHeader("Allow", "GET, POST");
+    return res.status(405).json({
+      ok: false,
+      message: "Method tidak didukung."
+    });
   }
-};
+
+  const getValue = (value) =>
+    typeof value === "string" ? value.trim() : "";
+
+  const params = req.method === "POST"
+    ? (req.body || {})
+    : req.query;
+
+  const inputUrl = getValue(params.url);
+  const type = getValue(params.type || "video").toLowerCase();
+
+  if (!inputUrl) {
+    return res.status(400).json({
+      ok: false,
+      message: "Masukkan link video terlebih dahulu."
+    });
+  }
+
+  if (!["video", "mp3", "audio"].includes(type)) {
+    return res.status(400).json({
+      ok: false,
+      message: "Tipe harus video atau mp3."
+    });
+  }
+
+  let parsedUrl;
+
+  try {
+    parsedUrl = new URL(inputUrl);
+  } catch {
+    return res.status(400).json({
+      ok: false,
+      message: "Format link tidak valid."
+    });
+  }
+
+  if (
+    parsedUrl.protocol !== "https:" &&
+    parsedUrl.protocol !== "http:"
+  ) {
+    return res.status(400).json({
+      ok: false,
+      message: "Protokol link tidak didukung."
+    });
+  }
+
+  const hostname = parsedUrl.hostname.toLowerCase();
+
+  const platforms = [
+    {
+      name: "tiktok",
+      domains: ["tiktok.com", "tiktokv.com", "musical.ly"],
+      endpoint: process.env.TIKTOK_ENDPOINT,
+      apiHost: process.env.TIKTOK_API_HOST
+    },
+    {
+      name: "instagram",
+      domains: ["instagram.com", "instagr.am"],
+      endpoint: process.env.INSTAGRAM_ENDPOINT,
+      apiHost: process.env.INSTAGRAM_API_HOST
+    },
+    {
+      name: "youtube",
+      domains: [
+        "youtube.com",
+        "youtu.be",
+        "youtube-nocookie.com"
+      ],
+      endpoint: process.env.YOUTUBE_ENDPOINT,
+      apiHost: process.env.YOUTUBE_API_HOST
+    }
+  ];
+
+  const platform = platforms.find((item) =>
+    item.domains.some(
+      (domain) =>
+        hostname === domain ||
+        hostname.endsWith("." + domain)
+    )
+  );
+
+  if (!platform) {
+    return res.status(400).json({
+      ok: false,
+      message: "Link hanya mendukung TikTok, Instagram, dan YouTube."
+    });
+  }
+
+  const apiKey = process.env.RAPIDAPI_KEY;
+
+  if (!apiKey || !platform.endpoint || !platform.apiHost) {
+    return res.status(500).json({
+      ok: false,
+      message: `Konfigurasi API ${platform.name} belum lengkap.`
+    });
+  }
+
+  try {
+    const apiUrl = new URL(platform.endpoint);
+
+    // Parameter umum. Sesuaikan jika API berlangganan
+    // menggunakan nama parameter yang berbeda.
+    apiUrl.searchParams.set("url", inputUrl);
+
+    if (platform.name === "tiktok") {
+      apiUrl.searchParams.set("hd", "1");
+    }
+
+    const response = await fetch(apiUrl.toString(), {
+      method: "GET",
+      headers: {
+        "x-rapidapi-key": apiKey,
+        "x-rapidapi-host": platform.apiHost,
+        "Accept": "application/json"
+      },
+      signal: AbortSignal.timeout(25000)
+    });
+
+    const raw = await response.text();
+    let body;
+
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      body = { message: raw.slice(0, 300) };
+    }
+
+    if (!response.ok) {
+      return res.status(502).json({
+        ok: false,
+        message: `API ${platform.name} gagal (${response.status}).`,
+        detail: body.message || body.error || "Periksa endpoint dan API key."
+      });
+    }
+
+    // Membaca beberapa format respons API yang umum.
+    const candidates = [
+      body?.data?.hdplay,
+      body?.data?.play,
+      body?.data?.download_url,
+      body?.data?.downloadUrl,
+      body?.data?.url,
+      body?.hdplay,
+      body?.play,
+      body?.download_url,
+      body?.downloadUrl,
+      body?.video_url,
+      body?.videoUrl,
+      body?.url,
+      body?.result?.download_url,
+      body?.result?.downloadUrl,
+      body?.result?.url,
+      body?.result?.video_url,
+      body?.result?.videoUrl
+    ];
+
+    const audioCandidates = [
+      body?.data?.music,
+      body?.data?.audio,
+      body?.data?.audio_url,
+      body?.data?.audioUrl,
+      body?.music,
+      body?.audio,
+      body?.audio_url,
+      body?.audioUrl,
+      body?.result?.music,
+      body?.result?.audio,
+      body?.result?.audio_url,
+      body?.result?.audioUrl
+    ];
+
+    const isValidHttpUrl = (value) => {
+      if (typeof value !== "string") return false;
+
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" || url.protocol === "http:";
+      } catch {
+        return false;
+      }
+    };
+
+    const pickUrl = (list) =>
+      list.find(isValidHttpUrl) || null;
+
+    const downloadUrl = pickUrl(
+      type === "mp3" || type === "audio"
+        ? audioCandidates
+        : candidates
+    );
+
+    if (
+      body?.ok === false ||
+      body?.success === false ||
+      (typeof body?.code === "number" && body.code !== 0)
+    ) {
+      return res.status(502).json({
+        ok: false,
+        message: body.message || body.msg || "API gagal memproses link."
+      });
+    }
+
+    if (!downloadUrl) {
+      return res.status(502).json({
+        ok: false,
+        message: "URL hasil download tidak ditemukan pada respons API.",
+        platform: platform.name,
+        detail: "Format respons API mungkin berbeda. Periksa struktur JSON dari provider."
+      });
+    }
+
+    return res.status(200).json({
+      ok: true,
+      platform: platform.name,
+      type: type === "audio" ? "mp3" : type,
+      download_url: downloadUrl,
+      downloadUrl: downloadUrl,
+      title: body?.data?.title || body?.title || body?.result?.title || "",
+      thumbnail: body?.data?.cover || body?.data?.thumbnail || body?.thumbnail || ""
+    });
+  } catch (error) {
+    console.error("Download API error:", error);
+
+    return res.status(502).json({
+      ok: false,
+      message:
+        error.name === "TimeoutError"
+          ? "API terlalu lama merespons. Coba lagi."
+          : "Gagal menghubungi API. Periksa endpoint dan konfigurasi."
+    });
+  }
+}
