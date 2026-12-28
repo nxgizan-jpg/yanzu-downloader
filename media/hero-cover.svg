@@ -1,1 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 380"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#e7eaee"/><stop offset="1" stop-color="#aab4bf"/></linearGradient></defs><rect width="420" height="380" fill="url(#g)"/><circle cx="230" cy="120" r="94" fill="#f8f9fa" opacity=".45"/><rect x="115" y="54" width="190" height="270" rx="28" fill="#202327" transform="rotate(8 210 189)"/><rect x="129" y="68" width="162" height="242" rx="20" fill="#d9dfe5" transform="rotate(8 210 189)"/><circle cx="210" cy="150" r="45" fill="#f8f9fa"/><path d="M170 148a40 40 0 0 1 80 0v18h-80z" fill="#31363d"/><circle cx="210" cy="138" r="23" fill="#aab5c0"/><rect x="166" y="216" width="88" height="7" rx="4" fill="#717c87" transform="rotate(8 210 219)"/><rect x="177" y="233" width="66" height="6" rx="3" fill="#a1aab4" transform="rotate(8 210 236)"/></svg>
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 20010904//EN"
+ "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd">
+<svg version="1.0" xmlns="http://www.w3.org/2000/svg"
+ width="736.000000pt" height="736.000000pt" viewBox="0 0 736.000000 736.000000"
+ preserveAspectRatio="xMidYMid meet">
+
+<g transform="translate(0.000000,736.000000) scale(0.100000,-0.100000)"
+fill="#000000" stroke="none">
+<path d="M4620 5060 c-74 -5 -229 -14 -345 -20 -567 -30 -707 -62 -938 -213
+-279 -182 -615 -552 -953 -1053 -57 -84 -104 -156 -104 -161 0 -4 7 0 14 10
+40 52 195 218 315 336 439 433 867 708 1191 766 125 22 349 37 445 30 371 -28
+472 -159 336 -440 -103 -215 -333 -436 -581 -560 -127 -64 -343 -141 -740
+-265 -20 -6 -11 -9 40 -13 433 -37 515 -49 635 -88 87 -29 160 -81 186 -131
+64 -126 -53 -335 -272 -485 -175 -120 -385 -200 -739 -281 -292 -68 -395 -86
+-845 -153 -110 -16 -204 -31 -210 -32 -23 -8 373 -44 620 -58 298 -16 923 -7
+1105 15 506 63 794 210 935 477 120 229 95 487 -65 653 -87 91 -195 143 -362
+176 -32 6 -58 15 -58 20 0 4 46 32 103 61 319 163 538 351 700 599 70 109 185
+337 255 510 47 116 55 145 56 205 2 101 7 99 -324 101 -146 1 -326 -2 -400 -6z"/>
+</g>
+</svg>
