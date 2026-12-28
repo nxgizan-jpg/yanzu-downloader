@@ -14,6 +14,6 @@ window.APP_SETTINGS = {
   // Nama file gambar bisa diganti di folder media. Pertahankan nama ini atau ubah path di sini.
   loadingImage: "media/loading-cover.svg",
   heroImage: "media/hero-cover.svg",
-  // true = minta konfirmasi follow secara manual; website tidak bisa memverifikasi follow otomatis.
+  // true = minta konfirmasi follow secara manual.
   requireFollowConfirmation: true
 };
