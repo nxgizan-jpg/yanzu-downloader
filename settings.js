@@ -1,9 +1,4 @@
-/*
-  SETTINGS — edit bagian ini saja untuk mengubah konfigurasi.
-  Jangan taruh API KEY rahasia di file frontend karena dapat dilihat pengunjung.
-  Isi key di server/.env, lalu jalankan server. URL API harus mengikuti dokumentasi REST RapidAPI,
-  bukan konfigurasi MCP (mcpServers) secara langsung.
-*/
+
 window.APP_SETTINGS = {
   appName: "ByannZ Downloader",
   developer: "ByannZ",
