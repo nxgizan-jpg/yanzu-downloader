@@ -73,7 +73,7 @@ export default async function handler(req, res) {
     });
   }
 
-  if (!["https:", "http:"].includes(parsed.protocol)) {
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     return res.status(400).json({
       ok: false,
       message: "Protokol URL tidak didukung."
@@ -81,7 +81,6 @@ export default async function handler(req, res) {
   }
 
   const host = parsed.hostname.toLowerCase();
-
   const isDomain = (h, d) => h === d || h.endsWith("." + d);
 
   const platforms = [
@@ -99,11 +98,7 @@ export default async function handler(req, res) {
     },
     {
       name: "youtube",
-      domains: [
-        "youtube.com",
-        "youtu.be",
-        "youtube-nocookie.com"
-      ],
+      domains: ["youtube.com", "youtu.be", "youtube-nocookie.com"],
       endpoint: process.env.YOUTUBE_ENDPOINT,
       apiHost: process.env.YOUTUBE_API_HOST
     }
@@ -120,14 +115,26 @@ export default async function handler(req, res) {
     });
   }
 
-  const apiKey = process.env.RAPIDAPI_KEY;
+  // YouTube boleh menggunakan key tersendiri.
+  // TikTok dan Instagram tetap menggunakan RAPIDAPI_KEY.
+  const apiKey = platform.name === "youtube"
+    ? str(process.env.YOUTUBE_API_KEY) || str(process.env.RAPIDAPI_KEY)
+    : str(process.env.RAPIDAPI_KEY);
 
   const missing = [];
 
-  if (!apiKey) missing.push("RAPIDAPI_KEY");
+  if (!apiKey) {
+    missing.push(
+      platform.name === "youtube"
+        ? "YOUTUBE_API_KEY atau RAPIDAPI_KEY"
+        : "RAPIDAPI_KEY"
+    );
+  }
+
   if (!platform.endpoint) {
     missing.push(`${platform.name.toUpperCase()}_ENDPOINT`);
   }
+
   if (!platform.apiHost) {
     missing.push(`${platform.name.toUpperCase()}_API_HOST`);
   }
@@ -144,7 +151,8 @@ export default async function handler(req, res) {
     if (typeof value !== "string") return false;
 
     try {
-      return ["http:", "https:"].includes(new URL(value).protocol);
+      const u = new URL(value);
+      return ["http:", "https:"].includes(u.protocol);
     } catch {
       return false;
     }
@@ -172,8 +180,134 @@ export default async function handler(req, res) {
   };
 
   const qualityNumber = (value) => {
-    const match = String(value || "").match(/^(\d+)p$/i);
+    const match = String(value || "").match(/(\d{3,4})p/i);
     return match ? Number(match[1]) : 0;
+  };
+
+  const getTitle = (body) =>
+    body?.title ||
+    body?.data?.title ||
+    body?.video?.title ||
+    body?.result?.title ||
+    "";
+
+  const getThumbnail = (body) => {
+    const value =
+      body?.thumbnail ||
+      body?.thumbnailUrl ||
+      body?.data?.thumbnail ||
+      body?.data?.cover ||
+      body?.video?.thumbnail ||
+      body?.result?.thumbnail;
+
+    if (typeof value === "string" && validUrl(value)) return value;
+
+    if (Array.isArray(value)) {
+      const item = value.find((v) => validUrl(v?.url));
+      return item?.url || "";
+    }
+
+    return "";
+  };
+
+  // Mengumpulkan kandidat stream dari berbagai struktur JSON.
+  // URL thumbnail tidak dipakai sebagai URL download.
+  const collectStreams = (body) => {
+    const found = [];
+    const seen = new Set();
+    const visited = new Set();
+
+    const urlKeys = [
+      "url", "u", "downloadUrl", "download_url",
+      "videoUrl", "video_url", "audioUrl", "audio_url",
+      "playUrl", "play_url", "streamUrl", "stream_url",
+      "fileUrl", "file_url", "link"
+    ];
+
+    const mimeKeys = [
+      "mime", "mimeType", "mime_type", "contentType",
+      "content_type", "type", "format", "container"
+    ];
+
+    const qualityKeys = [
+      "quality", "resolution", "label", "qualityLabel",
+      "quality_label", "height"
+    ];
+
+    function walk(value, depth = 0) {
+      if (!value || typeof value !== "object" || depth > 12) return;
+      if (visited.has(value)) return;
+      visited.add(value);
+
+      if (Array.isArray(value)) {
+        for (const item of value) walk(item, depth + 1);
+        return;
+      }
+
+      let mediaUrl = "";
+
+      for (const key of urlKeys) {
+        if (validUrl(value[key])) {
+          mediaUrl = value[key];
+          break;
+        }
+      }
+
+      if (mediaUrl) {
+        const mime = mimeKeys
+          .map((k) => value[k])
+          .find((v) => typeof v === "string") || "";
+
+        const rawQuality = qualityKeys
+          .map((k) => value[k])
+          .find((v) => typeof v === "string" || typeof v === "number");
+
+        const mimeText = String(mime).toLowerCase();
+        const kindText = [
+          value.type, value.mime, value.mimeType,
+          value.mime_type, value.format
+        ].filter(Boolean).join(" ").toLowerCase();
+
+        const u = mediaUrl.toLowerCase();
+        const isAudio =
+          mimeText.includes("audio/") ||
+          /\b(audio|audio only|mp3|m4a|opus)\b/.test(kindText);
+
+        const isVideo =
+          mimeText.includes("video/") ||
+          /\b(video|mp4|webm|mkv)\b/.test(kindText);
+
+        const looksLikeImage =
+          /\.(jpg|jpeg|png|gif|webp|avif)(?:$|[?#])/.test(u);
+
+        if (!looksLikeImage && (isAudio || isVideo)) {
+          const key = `${mediaUrl}|${isAudio ? "audio" : "video"}`;
+
+          if (!seen.has(key)) {
+            seen.add(key);
+
+            found.push({
+              url: mediaUrl,
+              mime: mimeText,
+              kind: isAudio ? "audio" : "video",
+              quality: String(rawQuality ?? ""),
+              hasAudio:
+                value.hasAudio === true ||
+                value.has_audio === true ||
+                value.hasAudio === "true" ||
+                value.has_audio === "true"
+            });
+          }
+        }
+      }
+
+      for (const [key, child] of Object.entries(value)) {
+        if (!urlKeys.includes(key)) walk(child, depth + 1);
+      }
+    }
+
+    walk(body);
+    return found;
   };
 
   try {
@@ -189,10 +323,13 @@ export default async function handler(req, res) {
         });
       }
 
-      // Sesuai format endpoint yang menggunakan parameter id.
-      apiUrl.searchParams.set("id", id);
+      // Parameter sesuai dokumentasi YouTube Media Downloader.
+      apiUrl.searchParams.set("videoId", id);
+      apiUrl.searchParams.set("urlAccess", "normal");
+      apiUrl.searchParams.set("videos", "auto");
+      apiUrl.searchParams.set("audios", "auto");
     } else {
-      // Mempertahankan alur TikTok dan Instagram.
+      // Alur TikTok dan Instagram dipertahankan.
       apiUrl.searchParams.set("url", inputUrl);
 
       if (platform.name === "tiktok") {
@@ -200,15 +337,24 @@ export default async function handler(req, res) {
       }
     }
 
-    const response = await fetch(apiUrl.toString(), {
-      method: "GET",
-      headers: {
-        "x-rapidapi-key": apiKey,
-        "x-rapidapi-host": platform.apiHost,
-        "Accept": "application/json"
-      },
-      signal: AbortSignal.timeout(25000)
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
+
+    let response;
+
+    try {
+      response = await fetch(apiUrl.toString(), {
+        method: "GET",
+        headers: {
+          "x-rapidapi-key": apiKey,
+          "x-rapidapi-host": platform.apiHost,
+          "Accept": "application/json"
+        },
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
 
     const raw = await response.text();
 
@@ -217,20 +363,30 @@ export default async function handler(req, res) {
     try {
       body = JSON.parse(raw);
     } catch {
-      body = { message: raw.slice(0, 500) };
+      body = { message: raw.slice(0, 300) };
     }
 
     if (!response.ok) {
       console.error("Provider HTTP error:", {
         platform: platform.name,
-        status: response.status
+        status: response.status,
+        message: body?.message || body?.error || ""
       });
+
+      const detail = response.status === 401 || response.status === 403
+        ? "API key, subscription, atau izin akses provider perlu diperiksa."
+        : response.status === 429
+          ? "Kuota API habis atau batas permintaan tercapai."
+          : response.status >= 500
+            ? "Provider sedang mengalami gangguan."
+            : body?.message || body?.error || "Periksa konfigurasi endpoint.";
 
       return res.status(502).json({
         ok: false,
         platform: platform.name,
+        provider_status: response.status,
         message: `API ${platform.name} gagal (${response.status}).`,
-        detail: body?.message || body?.error || "Periksa endpoint, API key, dan kuota."
+        detail
       });
     }
 
@@ -253,27 +409,19 @@ export default async function handler(req, res) {
     let availableQualities = [];
 
     if (platform.name === "youtube") {
-      const results = Array.isArray(body?.results) ? body.results : [];
+      const streams = collectStreams(body);
 
-      const streams = results.map((item) => ({
-        url: item?.u || item?.url || item?.downloadUrl || item?.download_url || "",
-        mime: String(
-          item?.mime || item?.mimeType || item?.mime_type || ""
-        ).toLowerCase(),
-        quality: String(item?.quality || ""),
-        hasAudio:
-          item?.has_audio === true ||
-          item?.has_audio === "true"
-      })).filter((item) => validUrl(item.url));
-
-      const videos = streams.filter((s) => s.mime.startsWith("video/"));
-      const audios = streams.filter((s) => s.mime.startsWith("audio/"));
+      const videos = streams.filter((s) => s.kind === "video");
+      const audios = streams.filter((s) => s.kind === "audio");
 
       availableQualities = [
         ...new Set(
           videos
-            .map((s) => s.quality)
-            .filter((q) => /^\d+p$/i.test(q))
+            .map((s) => {
+              const q = s.quality.match(/\d{3,4}p/i);
+              return q ? q[0].toLowerCase() : "";
+            })
+            .filter(Boolean)
         )
       ].sort((a, b) => qualityNumber(a) - qualityNumber(b));
 
@@ -333,7 +481,8 @@ export default async function handler(req, res) {
 
           if (numbered.length) {
             const highest = Math.max(
-              ...numbered.map((s) => qualityNumber(s.quality))
+              ...numbered.map((s) => qualityNumber(s.quality)
+              )
             );
 
             candidates = numbered.filter(
@@ -346,9 +495,10 @@ export default async function handler(req, res) {
           candidates.find((s) => s.hasAudio) || candidates[0];
 
         downloadUrl = chosen?.url || null;
-        selectedQuality = chosen?.quality || null;
+        selectedQuality = chosen?.quality || quality;
       }
     } else {
+      // Kandidat respons untuk TikTok dan Instagram.
       const videoCandidates = [
         body?.data?.hdplay,
         body?.data?.play,
@@ -386,33 +536,28 @@ export default async function handler(req, res) {
 
       const candidates = audioMode ? audioCandidates : videoCandidates;
       downloadUrl = candidates.find(validUrl) || null;
+      selectedQuality = quality;
     }
 
     if (!downloadUrl) {
+      console.error("Media URL not found:", {
+        platform: platform.name,
+        topLevelKeys: Object.keys(body || {}),
+        streamCount: platform.name === "youtube"
+          ? collectStreams(body).length
+          : undefined
+      });
+
       return res.status(502).json({
         ok: false,
         platform: platform.name,
         message: "URL media tidak ditemukan.",
         available_qualities: availableQualities,
         detail: platform.name === "youtube"
-          ? "Struktur respons provider berbeda atau stream yang diminta tidak tersedia. Periksa respons asli API."
+          ? "Respons provider tidak berisi stream yang dikenali. Periksa struktur JSON asli di log server."
           : "Format respons provider tidak dikenali."
       });
     }
-
-    const title =
-      body?.title ||
-      body?.data?.title ||
-      body?.result?.title ||
-      "";
-
-    const thumbnail =
-      body?.thumbnail ||
-      body?.thumbnaill ||
-      body?.data?.cover ||
-      body?.data?.thumbnail ||
-      body?.result?.thumbnail ||
-      "";
 
     return res.status(200).json({
       ok: true,
@@ -422,8 +567,8 @@ export default async function handler(req, res) {
       available_qualities: availableQualities,
       download_url: downloadUrl,
       downloadUrl,
-      title,
-      thumbnail
+      title: getTitle(body),
+      thumbnail: getThumbnail(body)
     });
   } catch (error) {
     console.error("Download API error:", {
@@ -432,14 +577,20 @@ export default async function handler(req, res) {
       message: error?.message
     });
 
+    const isTimeout =
+      error?.name === "TimeoutError" ||
+      error?.name === "AbortError";
+
     return res.status(502).json({
       ok: false,
       platform: platform.name,
-      message: error?.name === "TimeoutError"
+      message: isTimeout
         ? "API timeout. Server terlalu lama merespons."
         : "Request ke API gagal.",
       error_name: error?.name || "UnknownError",
-      detail: error?.message || "Tidak ada detail error."
+      detail: isTimeout
+        ? "Provider tidak merespons dalam 25 detik."
+        : error?.message || "Tidak ada detail error."
     });
   }
 }
