@@ -3,7 +3,7 @@ export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
 
-  if (req.method !== "GET" && req.method !== "POST") {
+  if (!["GET", "POST"].includes(req.method)) {
     res.setHeader("Allow", "GET, POST");
     return res.status(405).json({
       ok: false,
@@ -11,8 +11,7 @@ export default async function handler(req, res) {
     });
   }
 
-  const getValue = (value) =>
-    typeof value === "string" ? value.trim() : "";
+  const str = (v) => typeof v === "string" ? v.trim() : "";
 
   let params = req.query || {};
 
@@ -31,16 +30,14 @@ export default async function handler(req, res) {
     }
   }
 
-  const inputUrl = getValue(params.url);
-  const type = getValue(params.type || "video").toLowerCase();
-  const requestedQuality =
-    getValue(params.quality || "auto").toLowerCase();
-
+  const inputUrl = str(params.url);
+  const type = str(params.type || params.format || "video").toLowerCase();
+  const quality = str(params.quality || "auto").toLowerCase();
   const audioMode = ["mp3", "audio"].includes(type);
 
-  const allowedQualities = [
-    "auto", "144p", "240p", "360p",
-    "480p", "720p", "1080p", "1440p", "2160p"
+  const qualities = [
+    "auto", "144p", "240p", "360p", "480p",
+    "720p", "1080p", "1440p", "2160p"
   ];
 
   if (!inputUrl) {
@@ -50,43 +47,42 @@ export default async function handler(req, res) {
     });
   }
 
-  if (!["video", "mp3", "audio"].includes(type)) {
+  if (!["video", "mp4", "mp3", "audio"].includes(type)) {
     return res.status(400).json({
       ok: false,
-      message: "Tipe harus video atau mp3."
+      message: "Tipe harus video, mp4, atau mp3."
     });
   }
 
-  if (!allowedQualities.includes(requestedQuality)) {
+  if (!qualities.includes(quality)) {
     return res.status(400).json({
       ok: false,
       message: "Kualitas tidak valid.",
-      available_qualities: allowedQualities
+      available_qualities: qualities
     });
   }
 
-  let parsedUrl;
+  let parsed;
 
   try {
-    parsedUrl = new URL(inputUrl);
+    parsed = new URL(inputUrl);
   } catch {
     return res.status(400).json({
       ok: false,
-      message: "Format link tidak valid."
+      message: "Link tidak valid."
     });
   }
 
-  if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+  if (!["https:", "http:"].includes(parsed.protocol)) {
     return res.status(400).json({
       ok: false,
       message: "Protokol URL tidak didukung."
     });
   }
 
-  const hostname = parsedUrl.hostname.toLowerCase();
+  const host = parsed.hostname.toLowerCase();
 
-  const isDomain = (host, domain) =>
-    host === domain || host.endsWith("." + domain);
+  const isDomain = (h, d) => h === d || h.endsWith("." + d);
 
   const platforms = [
     {
@@ -113,10 +109,8 @@ export default async function handler(req, res) {
     }
   ];
 
-  const platform = platforms.find((item) =>
-    item.domains.some((domain) =>
-      isDomain(hostname, domain)
-    )
+  const platform = platforms.find((p) =>
+    p.domains.some((d) => isDomain(host, d))
   );
 
   if (!platform) {
@@ -131,11 +125,9 @@ export default async function handler(req, res) {
   const missing = [];
 
   if (!apiKey) missing.push("RAPIDAPI_KEY");
-
   if (!platform.endpoint) {
     missing.push(`${platform.name.toUpperCase()}_ENDPOINT`);
   }
-
   if (!platform.apiHost) {
     missing.push(`${platform.name.toUpperCase()}_API_HOST`);
   }
@@ -148,23 +140,22 @@ export default async function handler(req, res) {
     });
   }
 
-  const isValidHttpUrl = (value) => {
+  const validUrl = (value) => {
     if (typeof value !== "string") return false;
 
     try {
-      const url = new URL(value);
-      return ["http:", "https:"].includes(url.protocol);
+      return ["http:", "https:"].includes(new URL(value).protocol);
     } catch {
       return false;
     }
   };
 
-  const getVideoId = (url) => {
-    const host = url.hostname.toLowerCase();
+  const videoId = (url) => {
+    const h = url.hostname.toLowerCase();
     let id = null;
 
-    if (isDomain(host, "youtu.be")) {
-      id = url.pathname.split("/").filter(Boolean)[0] || null;
+    if (isDomain(h, "youtu.be")) {
+      id = url.pathname.split("/").filter(Boolean)[0];
     } else {
       id = url.searchParams.get("v");
 
@@ -172,18 +163,16 @@ export default async function handler(req, res) {
         const parts = url.pathname.split("/").filter(Boolean);
 
         if (["shorts", "embed", "live"].includes(parts[0])) {
-          id = parts[1] || null;
+          id = parts[1];
         }
       }
     }
 
-    return id && /^[a-zA-Z0-9_-]{11}$/.test(id)
-      ? id
-      : null;
+    return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
   };
 
-  const getQualityNumber = (quality) => {
-    const match = String(quality || "").match(/^(\d+)p$/i);
+  const qualityNumber = (value) => {
+    const match = String(value || "").match(/^(\d+)p$/i);
     return match ? Number(match[1]) : 0;
   };
 
@@ -191,19 +180,19 @@ export default async function handler(req, res) {
     const apiUrl = new URL(platform.endpoint);
 
     if (platform.name === "youtube") {
-      const videoId = getVideoId(parsedUrl);
+      const id = videoId(parsed);
 
-      if (!videoId) {
+      if (!id) {
         return res.status(400).json({
           ok: false,
           message: "Link atau ID video YouTube tidak valid."
         });
       }
 
-      // Endpoint resmi dari snippet RapidAPI yang lu kirim.
-      apiUrl.searchParams.set("id", videoId);
+      // Sesuai format endpoint yang menggunakan parameter id.
+      apiUrl.searchParams.set("id", id);
     } else {
-      // Alur TikTok dan Instagram tetap dipertahankan.
+      // Mempertahankan alur TikTok dan Instagram.
       apiUrl.searchParams.set("url", inputUrl);
 
       if (platform.name === "tiktok") {
@@ -232,7 +221,8 @@ export default async function handler(req, res) {
     }
 
     if (!response.ok) {
-      console.error(`${platform.name} API HTTP error:`, {
+      console.error("Provider HTTP error:", {
+        platform: platform.name,
         status: response.status
       });
 
@@ -240,11 +230,7 @@ export default async function handler(req, res) {
         ok: false,
         platform: platform.name,
         message: `API ${platform.name} gagal (${response.status}).`,
-        detail:
-          body?.message ||
-          body?.error ||
-          body?.msg ||
-          "Periksa endpoint, parameter, API key, dan kuota."
+        detail: body?.message || body?.error || "Periksa endpoint, API key, dan kuota."
       });
     }
 
@@ -252,23 +238,13 @@ export default async function handler(req, res) {
       body?.status === "error" ||
       body?.ok === false ||
       body?.success === false ||
-      (
-        typeof body?.status_code === "number" &&
-        body.status_code >= 400
-      ) ||
-      (
-        typeof body?.code === "number" &&
-        body.code !== 0
-      )
+      (typeof body?.status_code === "number" && body.status_code >= 400) ||
+      (typeof body?.code === "number" && body.code !== 0)
     ) {
       return res.status(502).json({
         ok: false,
         platform: platform.name,
-        message:
-          body?.message ||
-          body?.msg ||
-          "Provider gagal memproses link.",
-        provider_status: body?.status_code || body?.code || null
+        message: body?.message || body?.msg || "Provider gagal memproses link."
       });
     }
 
@@ -277,138 +253,97 @@ export default async function handler(req, res) {
     let availableQualities = [];
 
     if (platform.name === "youtube") {
-      // Respons asli RapidAPI menggunakan body.results
-      // dan URL stream berada pada properti item.u.
-      const results = Array.isArray(body?.results)
-        ? body.results
-        : [];
+      const results = Array.isArray(body?.results) ? body.results : [];
 
-      const streams = results
-        .map((item) => ({
-          url:
-            item?.u ||
-            item?.url ||
-            item?.downloadUrl ||
-            item?.download_url ||
-            "",
-          mime: String(
-            item?.mime ||
-            item?.mimeType ||
-            item?.mime_type ||
-            ""
-          ).toLowerCase(),
-          quality: String(item?.quality || ""),
-          hasAudio:
-            item?.has_audio === true ||
-            item?.has_audio === "true"
-        }))
-        .filter((item) => isValidHttpUrl(item.url));
+      const streams = results.map((item) => ({
+        url: item?.u || item?.url || item?.downloadUrl || item?.download_url || "",
+        mime: String(
+          item?.mime || item?.mimeType || item?.mime_type || ""
+        ).toLowerCase(),
+        quality: String(item?.quality || ""),
+        hasAudio:
+          item?.has_audio === true ||
+          item?.has_audio === "true"
+      })).filter((item) => validUrl(item.url));
 
-      const videoStreams = streams.filter((item) =>
-        item.mime.startsWith("video/")
-      );
-
-      const audioStreams = streams.filter((item) =>
-        item.mime.startsWith("audio/")
-      );
+      const videos = streams.filter((s) => s.mime.startsWith("video/"));
+      const audios = streams.filter((s) => s.mime.startsWith("audio/"));
 
       availableQualities = [
         ...new Set(
-          videoStreams
-            .map((item) => item.quality)
-            .filter((quality) =>
-              /^(\d+)p$/i.test(quality)
-            )
+          videos
+            .map((s) => s.quality)
+            .filter((q) => /^\d+p$/i.test(q))
         )
-      ].sort(
-        (a, b) =>
-          getQualityNumber(a) - getQualityNumber(b)
-      );
+      ].sort((a, b) => qualityNumber(a) - qualityNumber(b));
 
       if (audioMode) {
-        // MP3 memerlukan stream audio dari provider.
-        downloadUrl = audioStreams[0]?.url || null;
-        selectedQuality = audioStreams[0]?.quality || "audio";
-      } else if (videoStreams.length) {
-        let candidates = videoStreams;
+        const audio = audios[0];
 
-        if (requestedQuality !== "auto") {
-          const requestedNumber =
-            getQualityNumber(requestedQuality);
+        if (audio) {
+          downloadUrl = audio.url;
+          selectedQuality = audio.quality || "audio";
+        }
+      } else if (videos.length) {
+        let candidates = videos;
 
-          const exact = videoStreams.filter(
-            (item) =>
-              getQualityNumber(item.quality) === requestedNumber
+        if (quality !== "auto") {
+          const requested = qualityNumber(quality);
+
+          const exact = videos.filter(
+            (s) => qualityNumber(s.quality) === requested
           );
 
           if (exact.length) {
             candidates = exact;
           } else {
-            // Jika kualitas yang diminta tidak tersedia,
-            // pilih kualitas terdekat yang lebih rendah.
-            const lower = videoStreams.filter(
-              (item) =>
-                getQualityNumber(item.quality) > 0 &&
-                getQualityNumber(item.quality) < requestedNumber
+            const lower = videos.filter(
+              (s) => qualityNumber(s.quality) > 0 &&
+                     qualityNumber(s.quality) < requested
             );
 
             if (lower.length) {
-              const nearestLower = Math.max(
-                ...lower.map((item) =>
-                  getQualityNumber(item.quality)
-                )
+              const nearest = Math.max(
+                ...lower.map((s) => qualityNumber(s.quality))
               );
 
               candidates = lower.filter(
-                (item) =>
-                  getQualityNumber(item.quality) === nearestLower
+                (s) => qualityNumber(s.quality) === nearest
               );
             } else {
-              // Tidak ada kualitas lebih rendah:
-              // gunakan kualitas terendah yang tersedia.
-              const numbered = videoStreams.filter(
-                (item) => getQualityNumber(item.quality) > 0
+              const numbered = videos.filter(
+                (s) => qualityNumber(s.quality) > 0
               );
 
               if (numbered.length) {
                 const lowest = Math.min(
-                  ...numbered.map((item) =>
-                    getQualityNumber(item.quality)
-                  )
+                  ...numbered.map((s) => qualityNumber(s.quality))
                 );
 
                 candidates = numbered.filter(
-                  (item) =>
-                    getQualityNumber(item.quality) === lowest
+                  (s) => qualityNumber(s.quality) === lowest
                 );
               }
             }
           }
         } else {
-          // Auto: prioritaskan kualitas tertinggi yang tersedia.
-          const numbered = videoStreams.filter(
-            (item) => getQualityNumber(item.quality) > 0
+          const numbered = videos.filter(
+            (s) => qualityNumber(s.quality) > 0
           );
 
           if (numbered.length) {
             const highest = Math.max(
-              ...numbered.map((item) =>
-                getQualityNumber(item.quality)
-              )
+              ...numbered.map((s) => qualityNumber(s.quality))
             );
 
             candidates = numbered.filter(
-              (item) =>
-                getQualityNumber(item.quality) === highest
+              (s) => qualityNumber(s.quality) === highest
             );
           }
         }
 
-        // Jika ada beberapa stream dengan kualitas sama,
-        // prioritaskan stream yang memiliki audio.
         const chosen =
-          candidates.find((item) => item.hasAudio) ||
-          candidates[0];
+          candidates.find((s) => s.hasAudio) || candidates[0];
 
         downloadUrl = chosen?.url || null;
         selectedQuality = chosen?.quality || null;
@@ -449,12 +384,8 @@ export default async function handler(req, res) {
         body?.result?.audioUrl
       ];
 
-      const candidates = audioMode
-        ? audioCandidates
-        : videoCandidates;
-
-      downloadUrl =
-        candidates.find(isValidHttpUrl) || null;
+      const candidates = audioMode ? audioCandidates : videoCandidates;
+      downloadUrl = candidates.find(validUrl) || null;
     }
 
     if (!downloadUrl) {
@@ -463,12 +394,9 @@ export default async function handler(req, res) {
         platform: platform.name,
         message: "URL media tidak ditemukan.",
         available_qualities: availableQualities,
-        detail:
-          platform.name === "youtube"
-            ? audioMode
-              ? "Provider tidak mengembalikan stream audio terpisah untuk permintaan ini."
-              : "Tidak ditemukan stream video yang valid pada respons provider."
-            : "Format respons provider tidak dikenali."
+        detail: platform.name === "youtube"
+          ? "Struktur respons provider berbeda atau stream yang diminta tidak tersedia. Periksa respons asli API."
+          : "Format respons provider tidak dikenali."
       });
     }
 
@@ -490,7 +418,7 @@ export default async function handler(req, res) {
       ok: true,
       platform: platform.name,
       type: audioMode ? "mp3" : "video",
-      quality: selectedQuality || requestedQuality,
+      quality: selectedQuality || quality,
       available_qualities: availableQualities,
       download_url: downloadUrl,
       downloadUrl,
@@ -507,10 +435,9 @@ export default async function handler(req, res) {
     return res.status(502).json({
       ok: false,
       platform: platform.name,
-      message:
-        error?.name === "TimeoutError"
-          ? "API timeout. Server terlalu lama merespons."
-          : "Request ke API gagal.",
+      message: error?.name === "TimeoutError"
+        ? "API timeout. Server terlalu lama merespons."
+        : "Request ke API gagal.",
       error_name: error?.name || "UnknownError",
       detail: error?.message || "Tidak ada detail error."
     });
